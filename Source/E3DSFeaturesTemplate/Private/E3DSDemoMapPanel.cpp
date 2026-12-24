@@ -11,6 +11,9 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
+#include "UObject/UnrealType.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
@@ -35,14 +38,14 @@ const TArray<FE3DSDemoMapEntry>& UE3DSDemoMapPanel::GetMaps()
 	return Maps;
 }
 
-static UButton* MakePanelButton(UWidgetTree* Tree, const FString& Label, const FLinearColor& Color)
+static UButton* MakePanelButton(UWidgetTree* Tree, const FString& Label, const FLinearColor& Color, int32 FontSize = 12)
 {
 	UButton* Button = Tree->ConstructWidget<UButton>(UButton::StaticClass());
 	Button->SetBackgroundColor(Color);
 	UTextBlock* Text = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	Text->SetText(FText::FromString(Label));
 	FSlateFontInfo Font = Text->GetFont();
-	Font.Size = 11;
+	Font.Size = FontSize;
 	Text->SetFont(Font);
 	Button->AddChild(Text);
 	return Button;
@@ -61,13 +64,13 @@ TSharedRef<SWidget> UE3DSDemoMapPanel::RebuildWidget()
 		UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(Panel);
 		PanelSlot->SetAnchors(FAnchors(0.f, 1.f));
 		PanelSlot->SetAlignment(FVector2D(0.f, 1.f));
-		PanelSlot->SetPosition(FVector2D(10.f, -10.f));
+		PanelSlot->SetPosition(FVector2D(10.f, -50.f)); // above the template's "Press 'M' to Show Mouse Cursor" text
 		PanelSlot->SetAutoSize(true);
 
 		UVerticalBox* Outer = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Panel->SetContent(Outer);
 
-		UButton* Toggle = MakePanelButton(WidgetTree, TEXT("Demo maps (show / hide)"), FLinearColor(0.1f, 0.35f, 0.8f));
+		UButton* Toggle = MakePanelButton(WidgetTree, TEXT("Demo maps - press M for the mouse"), FLinearColor(0.1f, 0.35f, 0.8f), 14);
 		Toggle->OnClicked.AddDynamic(this, &UE3DSDemoMapPanel::OnToggle);
 		Outer->AddChildToVerticalBox(Toggle);
 
@@ -143,13 +146,77 @@ void UE3DSDemoMapPanelSubsystem::Initialize(FSubsystemCollectionBase& Collection
 	{
 		PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UE3DSDemoMapPanelSubsystem::OnPostLoadMap);
 	}
+	// the showroom TVs play the intro reel from an S3 address that answers 404 - point them at our R2 copy (no asset re-save needed)
+	ActorsInitHandle = FWorldDelegates::OnWorldInitializedActors.AddUObject(this, &UE3DSDemoMapPanelSubsystem::OnWorldActorsInitialized);
 	UE_LOG(LogE3DSDemoMapPanel, Log, TEXT("[E3DS-ONE-DEMO-MERGE] map panel %s (%d maps)"), bEnabled ? TEXT("on") : TEXT("off"), UE3DSDemoMapPanel::GetMaps().Num());
 }
 
 void UE3DSDemoMapPanelSubsystem::Deinitialize()
 {
 	FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(PostLoadMapHandle);
+	FWorldDelegates::OnWorldInitializedActors.Remove(ActorsInitHandle);
 	Super::Deinitialize();
+}
+
+// [E3DS-ONE-DEMO-VIDEO-R2] old intro reel link (S3, 404 since 2026) -> R2 copy of the same file (66,282,598 bytes)
+static const TCHAR* GOldVideoUrlPart = TEXT("test-upload-app.s3.amazonaws.com/demo/VideoAssets/NextGenGamesReel.mp4");
+static const TCHAR* GNewVideoUrl = TEXT("https://downloads.eaglepixelstreaming.com/demos/feature-template/NextGenGamesReel.mp4");
+
+static int32 FixVideoUrls(UObject* Obj)
+{
+	int32 Fixed = 0;
+	for (TFieldIterator<FStrProperty> It(Obj->GetClass()); It; ++It)
+	{
+		FString* Value = It->ContainerPtrToValuePtr<FString>(Obj);
+		if (Value && Value->Contains(GOldVideoUrlPart))
+		{
+			*Value = GNewVideoUrl;
+			++Fixed;
+		}
+	}
+	return Fixed;
+}
+
+void UE3DSDemoMapPanelSubsystem::OnWorldActorsInitialized(const FActorsInitializedParams& Params)
+{
+	UWorld* World = Params.World;
+	if (!World || !World->IsGameWorld())
+	{
+		return;
+	}
+	// [E3DS-ONE-DEMO-EXPOSURE] the third-person / combat maps were made for the UE5 exposure range (EV100); the template's
+	// showroom for the legacy one. With the project default (legacy) those maps stream all white, with the UE5 range
+	// project-wide the showroom gets darker - so switch per map, before the first frame of the map (stream-tested 24 Dec).
+	const FString MapPath = World->GetOutermost()->GetName();
+	const int32 WantedRange = (MapPath.StartsWith(TEXT("/Game/ThirdPerson/")) || MapPath.StartsWith(TEXT("/Game/Variant_"))) ? 1 : 0;
+	if (IConsoleVariable* Range = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange")))
+	{
+		if (Range->GetInt() != WantedRange)
+		{
+			Range->Set(WantedRange, ECVF_SetByCode);
+			UE_LOG(LogE3DSDemoMapPanel, Log, TEXT("[E3DS-ONE-DEMO-EXPOSURE] %s: extended luminance range %d"), *MapPath, WantedRange);
+		}
+	}
+	else
+	{
+		UE_LOG(LogE3DSDemoMapPanel, Warning, TEXT("[E3DS-ONE-DEMO-EXPOSURE] cvar r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange not found - %s may stream white"), *MapPath);
+	}
+	int32 Fixed = 0;
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		Fixed += FixVideoUrls(*It);
+		for (UActorComponent* C : It->GetComponents())
+		{
+			if (C)
+			{
+				Fixed += FixVideoUrls(C);
+			}
+		}
+	}
+	if (Fixed > 0)
+	{
+		UE_LOG(LogE3DSDemoMapPanel, Log, TEXT("[E3DS-ONE-DEMO-VIDEO-R2] intro video link moved to R2 on %d properties (%s)"), Fixed, *World->GetOutermost()->GetName());
+	}
 }
 
 void UE3DSDemoMapPanelSubsystem::OnPostLoadMap(UWorld* World)

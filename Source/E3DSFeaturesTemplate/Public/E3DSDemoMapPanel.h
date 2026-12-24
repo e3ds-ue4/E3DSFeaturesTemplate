@@ -50,6 +50,8 @@ private:
 	UPROPERTY() TObjectPtr<UVerticalBox> List;
 };
 
+struct FActorsInitializedParams;
+
 // Shows the panel after every map load. Off with -E3DSNoMapPanel on the command line.
 UCLASS()
 class E3DSFEATURESTEMPLATE_API UE3DSDemoMapPanelSubsystem : public UGameInstanceSubsystem
@@ -63,8 +65,10 @@ public:
 private:
 	void OnPostLoadMap(UWorld* World);
 	void ShowPanel();
+	void OnWorldActorsInitialized(const FActorsInitializedParams& Params);
 
 	FDelegateHandle PostLoadMapHandle;
+	FDelegateHandle ActorsInitHandle;
 	FTimerHandle PanelTimer;
 	int32 PanelTries = 0;
 	bool bEnabled = true;
