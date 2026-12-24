@@ -1,9 +1,12 @@
-/*
-	By Rama
-*/
-    
-#include "VictoryBPLibraryPrivatePCH.h"
+// Copyright Rama All Rights Reserved.
+
 #include "VictoryBPFunctionLibrary.h"
+#include "VictoryBPLibrary.h"
+
+#include "Widgets/SWindow.h"
+#include "GenericPlatform/GenericWindow.h"
+#include "GameFramework/PlayerController.h"
+#include "Engine/GameViewportClient.h"
 
 #if PLATFORM_WINDOWS
 #include "Runtime/Core/Public/Windows/AllowWindowsPlatformTypes.h"

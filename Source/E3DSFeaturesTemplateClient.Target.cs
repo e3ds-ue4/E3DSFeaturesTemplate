@@ -8,7 +8,8 @@ public class E3DSFeaturesTemplateClientTarget : TargetRules
 	public E3DSFeaturesTemplateClientTarget(TargetInfo Target) : base(Target)
 	{
 		Type = TargetType.Client;
-		DefaultBuildSettings = BuildSettingsVersion.V2;
+		DefaultBuildSettings = BuildSettingsVersion.Latest;
+		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
 	
 		ExtraModuleNames.Add("E3DSFeaturesTemplate");
 	}

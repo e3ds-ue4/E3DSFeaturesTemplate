@@ -102,7 +102,7 @@ bool UVaRestJsonObject::DecodeJson(const FString& JsonString, bool bUseIncrement
 TArray<FString> UVaRestJsonObject::GetFieldNames() const
 {
 	TArray<FString> Result;
-	JsonObj->Values.GetKeys(Result);
+	for (const auto& Pair : JsonObj->Values) { Result.Add(FString(*Pair.Key)); } // [E3DS-ALLINONE] UE 5.8 key type
 
 	return Result;
 }

@@ -1,0 +1,32 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "VictoryBPLibrary",
+	"Description": "[E3DS-ALLINONE] Rama Victory BP Library, fork github.com/ElChipacabra/VictoryPlugin 1b80cf7 (2026-04-16), needed by WB_DT (Append Multiple)",
+	"Category": "Rama",
+	"CreatedBy": "Rama",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"EngineVersion": "5.9.0",
+	"CanContainContent": true,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "VictoryBPLibrary",
+			"Type": "Runtime",
+			"LoadingPhase": "PreLoadingScreen",
+			"PlatformAllowList": [
+				"Android", "Win64"
+			]
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "MeshModelingToolset",
+			"Enabled": true
+		}
+	]
+}

@@ -1,10 +1,8 @@
-/*
-	By Rama
-*/
-#include "VictoryBPLibraryPrivatePCH.h"
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#include "VictoryBPLibrary.h"
 
 #define LOCTEXT_NAMESPACE "FVictoryBPLibraryModule"
-
 
 void FVictoryBPLibraryModule::StartupModule()
 {
