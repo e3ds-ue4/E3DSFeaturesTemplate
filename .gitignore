@@ -57,3 +57,7 @@ Thumbs.db
 
 Saved/Config/Windows/OculusVR.ini
 *_BuiltData.uasset
+# [E3DS-ONE-DEMO-LIGHTING] built lighting of the demo maps belongs in the repo, else every build says LIGHTING NEEDS TO BE REBUILT
+!Content/E3DSFT/Maps/L_FeaturesMap_BuiltData.uasset
+!Content/E3DSFT/Maps/L_VideoPlayerMap_BuiltData.uasset
+!Plugins/E3DSFeatures/Content/E3DSFeatures/Demo/E3DSDemoMap_BuiltData.uasset

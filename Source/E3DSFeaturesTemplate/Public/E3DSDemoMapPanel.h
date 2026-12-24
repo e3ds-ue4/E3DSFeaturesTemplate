@@ -70,6 +70,7 @@ private:
 	FDelegateHandle PostLoadMapHandle;
 	FDelegateHandle ActorsInitHandle;
 	FTimerHandle PanelTimer;
+	TSharedPtr<class IInputProcessor> ClickProbe;
 	int32 PanelTries = 0;
 	bool bEnabled = true;
 };

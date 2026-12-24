@@ -14,13 +14,46 @@
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "UObject/UnrealType.h"
+#include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UObject/UObjectGlobals.h"
+#include "Framework/Application/IInputProcessor.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Framework/Application/SlateUser.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogE3DSDemoMapPanel, Log, All);
+
+// [E3DS-ONE-DEMO-CLICK] -E3DSPanelDebug: log every mouse press / release with the widget that holds the mouse and the one with the focus
+class FE3DSPanelClickProbe : public IInputProcessor
+{
+public:
+	virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override
+	{
+		const bool bTouch = SlateApp.IsFakingTouchEvents();
+		if (bTouch != bLastTouch)
+		{
+			bLastTouch = bTouch;
+			UE_LOG(LogE3DSDemoMapPanel, Log, TEXT("[E3DS-ONE-DEMO-CLICK] mouse as touch is now %s"), bTouch ? TEXT("ON") : TEXT("off"));
+		}
+	}
+	virtual bool HandleMouseButtonDownEvent(FSlateApplication& SlateApp, const FPointerEvent& Event) override { Print(SlateApp, Event, TEXT("down")); return false; }
+	virtual bool HandleMouseButtonUpEvent(FSlateApplication& SlateApp, const FPointerEvent& Event) override { Print(SlateApp, Event, TEXT("up")); return false; }
+
+private:
+	bool bLastTouch = false;
+	static void Print(FSlateApplication& SlateApp, const FPointerEvent& Event, const TCHAR* What)
+	{
+		TSharedPtr<FSlateUser> User = SlateApp.GetCursorUser();
+		TSharedPtr<SWidget> Captor = User ? User->GetCursorCaptor() : nullptr;
+		TSharedPtr<SWidget> Focused = User ? User->GetFocusedWidget() : nullptr;
+		FWidgetPath Path = SlateApp.LocateWindowUnderMouse(Event.GetScreenSpacePosition(), SlateApp.GetInteractiveTopLevelWindows());
+		UE_LOG(LogE3DSDemoMapPanel, Log, TEXT("[E3DS-ONE-DEMO-CLICK] %s %s at %s (emulation %d), under it: %s, captured by: %s, focus: %s"), Event.IsTouchEvent() ? TEXT("touch") : TEXT("mouse"), What, *Event.GetScreenSpacePosition().ToString(), SlateApp.IsFakingTouchEvents() ? 1 : 0,
+			Path.IsValid() ? *Path.GetLastWidget()->GetTypeAsString() : TEXT("nothing"), Captor ? *Captor->GetTypeAsString() : TEXT("nobody"), Focused ? *Focused->GetTypeAsString() : TEXT("nobody"));
+	}
+};
 
 const TArray<FE3DSDemoMapEntry>& UE3DSDemoMapPanel::GetMaps()
 {
@@ -146,6 +179,11 @@ void UE3DSDemoMapPanelSubsystem::Initialize(FSubsystemCollectionBase& Collection
 	{
 		PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UE3DSDemoMapPanelSubsystem::OnPostLoadMap);
 	}
+	if (bEnabled && FSlateApplication::IsInitialized() && FParse::Param(FCommandLine::Get(), TEXT("E3DSPanelDebug")))
+	{
+		ClickProbe = MakeShared<FE3DSPanelClickProbe>();
+		FSlateApplication::Get().RegisterInputPreProcessor(ClickProbe, FInputPreprocessorRegistrationKey{ EInputPreProcessorType::PreEngine, 0 }); // before every other one
+	}
 	// the showroom TVs play the intro reel from an S3 address that answers 404 - point them at our R2 copy (no asset re-save needed)
 	ActorsInitHandle = FWorldDelegates::OnWorldInitializedActors.AddUObject(this, &UE3DSDemoMapPanelSubsystem::OnWorldActorsInitialized);
 	UE_LOG(LogE3DSDemoMapPanel, Log, TEXT("[E3DS-ONE-DEMO-MERGE] map panel %s (%d maps)"), bEnabled ? TEXT("on") : TEXT("off"), UE3DSDemoMapPanel::GetMaps().Num());
@@ -155,6 +193,10 @@ void UE3DSDemoMapPanelSubsystem::Deinitialize()
 {
 	FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(PostLoadMapHandle);
 	FWorldDelegates::OnWorldInitializedActors.Remove(ActorsInitHandle);
+	if (ClickProbe && FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().UnregisterInputPreProcessor(ClickProbe);
+	}
 	Super::Deinitialize();
 }
 
@@ -200,6 +242,22 @@ void UE3DSDemoMapPanelSubsystem::OnWorldActorsInitialized(const FActorsInitializ
 	else
 	{
 		UE_LOG(LogE3DSDemoMapPanel, Warning, TEXT("[E3DS-ONE-DEMO-EXPOSURE] cvar r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange not found - %s may stream white"), *MapPath);
+	}
+	// [E3DS-ONE-DEMO-CLICK] the template turns the mouse into touch (bUseMouseForTouch=True). The engine switches that on when the
+	// mouse enters the viewport, which can be between the press and the release of the first click on a new map: pressed as a mouse,
+	// released as a touch -> the release is dropped and the click is lost. These maps come from projects that use a real mouse
+	// (left button = attack in combat), so no touch emulation there. Not for the
+	// plugin menu map: its viewport holds the mouse for good, only touches get past that to the panel. Real touches from a phone are not affected.
+	if (FSlateApplication::IsInitialized())
+	{
+		const bool bRealMouse = UE3DSDemoMapPanel::GetMaps().ContainsByPredicate([&MapPath](const FE3DSDemoMapEntry& E) { return E.bNeedsCursor && E.MapPath == MapPath && E.MapPath.StartsWith(TEXT("/Game/")); });
+		static const bool bProjectMouseForTouch = GetDefault<UInputSettings>()->bUseMouseForTouch;
+		GetMutableDefault<UInputSettings>()->bUseMouseForTouch = bProjectMouseForTouch && !bRealMouse; // read by the engine at every mouse enter
+		if (bRealMouse)
+		{
+			FSlateApplication::Get().SetGameIsFakingTouchEvents(false); // still on from the map before
+		}
+		UE_LOG(LogE3DSDemoMapPanel, Log, TEXT("[E3DS-ONE-DEMO-CLICK] %s: mouse as touch %s"), *MapPath, bRealMouse ? TEXT("off") : TEXT("as in the project settings"));
 	}
 	int32 Fixed = 0;
 	for (TActorIterator<AActor> It(World); It; ++It)
