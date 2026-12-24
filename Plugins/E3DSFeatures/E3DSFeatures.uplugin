@@ -1,0 +1,25 @@
+{
+	"FileVersion": 3,
+	"Version": 5,
+	"VersionName": "1.4",
+	"FriendlyName": "E3DSFeatures",
+	"Description": "Simple Blueprint nodes for controlling Pixel Streaming easily (Pixel Streaming 1 and Pixel Streaming 2): open/redirect URLs, toggle fullscreen, capture screenshots, file transfers, user device detection and more...",
+	"Category": "Other",
+	"CreatedBy": "Eagle 3D Streaming",
+	"CreatedByURL": "https://www.eagle3dstreaming.com/",
+	"DocsURL": "https://docs.eagle3dstreaming.com/wiki/features-plugin",
+	"FabURL": "com.epicgames.launcher://ue/Fab/product/bb332828-98f1-456e-a0d2-11ede12c0bce",
+	"SupportURL": "mailto:support@eagle3dstreaming.com",
+	"EngineVersion": "5.9.0",
+	"CanContainContent": true,
+	"Installed": true,
+	"PlatformAllowList": ["Win64"],
+	"Modules": [
+		{
+			"Name": "E3DSFeatures",
+			"Type": "Runtime",
+			"LoadingPhase": "PreLoadingScreen",
+			"PlatformAllowList": ["Win64"]
+		}
+	]
+}

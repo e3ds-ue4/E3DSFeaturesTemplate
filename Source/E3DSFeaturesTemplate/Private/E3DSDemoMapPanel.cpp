@@ -1,0 +1,202 @@
+// [E3DS-ONE-DEMO-MERGE] Map panel of the merged Feature Template - see the header.
+
+#include "E3DSDemoMapPanel.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/Border.h"
+#include "Components/Button.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "UObject/UObjectGlobals.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogE3DSDemoMapPanel, Log, All);
+
+const TArray<FE3DSDemoMapEntry>& UE3DSDemoMapPanel::GetMaps()
+{
+	// Keep at most 12 (one handler per button below).
+	static const TArray<FE3DSDemoMapEntry> Maps = {
+		{ TEXT("Feature showroom (start)"), TEXT("/Game/E3DSFT/Maps/L_FeaturesMap"), false },
+		{ TEXT("File upload / download"), TEXT("/Game/E3DSFT/Maps/L_FileUploadDownloadMap"), false },
+		{ TEXT("Video player"), TEXT("/Game/E3DSFT/Maps/L_VideoPlayerMap"), false },
+		{ TEXT("CSV export"), TEXT("/Game/E3DSFT/Maps/L_CSVMap"), false },
+		{ TEXT("Visual map"), TEXT("/Game/E3DSFT/Maps/L_VisualMap"), false },
+		{ TEXT("Features plugin: all nodes menu"), TEXT("/E3DSFeatures/E3DSFeatures/Demo/E3DSDemoMap"), true },
+		{ TEXT("Third person: starter"), TEXT("/Game/ThirdPerson/Lvl_ThirdPerson"), true },
+		{ TEXT("Third person: combat"), TEXT("/Game/Variant_Combat/Lvl_Combat"), true },
+	};
+	return Maps;
+}
+
+static UButton* MakePanelButton(UWidgetTree* Tree, const FString& Label, const FLinearColor& Color)
+{
+	UButton* Button = Tree->ConstructWidget<UButton>(UButton::StaticClass());
+	Button->SetBackgroundColor(Color);
+	UTextBlock* Text = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	Text->SetText(FText::FromString(Label));
+	FSlateFontInfo Font = Text->GetFont();
+	Font.Size = 11;
+	Text->SetFont(Font);
+	Button->AddChild(Text);
+	return Button;
+}
+
+TSharedRef<SWidget> UE3DSDemoMapPanel::RebuildWidget()
+{
+	if (WidgetTree && !WidgetTree->RootWidget)
+	{
+		UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
+		WidgetTree->RootWidget = Root;
+
+		UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Panel->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.55f));
+		Panel->SetPadding(FMargin(6.f));
+		UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(Panel);
+		PanelSlot->SetAnchors(FAnchors(0.f, 1.f));
+		PanelSlot->SetAlignment(FVector2D(0.f, 1.f));
+		PanelSlot->SetPosition(FVector2D(10.f, -10.f));
+		PanelSlot->SetAutoSize(true);
+
+		UVerticalBox* Outer = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		Panel->SetContent(Outer);
+
+		UButton* Toggle = MakePanelButton(WidgetTree, TEXT("Demo maps (show / hide)"), FLinearColor(0.1f, 0.35f, 0.8f));
+		Toggle->OnClicked.AddDynamic(this, &UE3DSDemoMapPanel::OnToggle);
+		Outer->AddChildToVerticalBox(Toggle);
+
+		List = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		Outer->AddChildToVerticalBox(List);
+
+		const TArray<FE3DSDemoMapEntry>& Maps = GetMaps();
+		for (int32 i = 0; i < Maps.Num() && i < 12; ++i)
+		{
+			UButton* B = MakePanelButton(WidgetTree, Maps[i].Label, Maps[i].bNeedsCursor ? FLinearColor(0.1f, 0.5f, 0.2f) : FLinearColor(0.25f, 0.25f, 0.25f));
+			switch (i)
+			{
+			case 0: B->OnClicked.AddDynamic(this, &UE3DSDemoMapPanel::Open0); break;
+			case 1: B->OnClicked.AddDynamic(this, &UE3DSDemoMapPanel::Open1); break;
+			case 2: B->OnClicked.AddDynamic(this, &UE3DSDemoMapPanel::Open2); break;
+			case 3: B->OnClicked.AddDynamic(this, &UE3DSDemoMapPanel::Open3); break;
+			case 4: B->OnClicked.AddDynamic(this, &UE3DSDemoMapPanel::Open4); break;
+			case 5: B->OnClicked.AddDynamic(this, &UE3DSDemoMapPanel::Open5); break;
+			case 6: B->OnClicked.AddDynamic(this, &UE3DSDemoMapPanel::Open6); break;
+			case 7: B->OnClicked.AddDynamic(this, &UE3DSDemoMapPanel::Open7); break;
+			case 8: B->OnClicked.AddDynamic(this, &UE3DSDemoMapPanel::Open8); break;
+			case 9: B->OnClicked.AddDynamic(this, &UE3DSDemoMapPanel::Open9); break;
+			case 10: B->OnClicked.AddDynamic(this, &UE3DSDemoMapPanel::Open10); break;
+			case 11: B->OnClicked.AddDynamic(this, &UE3DSDemoMapPanel::Open11); break;
+			default: break;
+			}
+			UVerticalBoxSlot* S = List->AddChildToVerticalBox(B);
+			S->SetPadding(FMargin(0.f, 2.f, 0.f, 0.f));
+		}
+		List->SetVisibility(ESlateVisibility::Collapsed); // closed by default
+	}
+	return Super::RebuildWidget();
+}
+
+void UE3DSDemoMapPanel::OnToggle()
+{
+	if (List)
+	{
+		List->SetVisibility(List->GetVisibility() == ESlateVisibility::Collapsed ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	}
+}
+
+void UE3DSDemoMapPanel::OpenIndex(int32 Index)
+{
+	const TArray<FE3DSDemoMapEntry>& Maps = GetMaps();
+	if (!Maps.IsValidIndex(Index))
+	{
+		UE_LOG(LogE3DSDemoMapPanel, Error, TEXT("[E3DS-ONE-DEMO-MERGE] map button %d has no map"), Index);
+		return;
+	}
+	UE_LOG(LogE3DSDemoMapPanel, Log, TEXT("[E3DS-ONE-DEMO-MERGE] opening %s (%s)"), *Maps[Index].Label, *Maps[Index].MapPath);
+	UGameplayStatics::OpenLevel(this, FName(*Maps[Index].MapPath), true);
+}
+
+void UE3DSDemoMapPanel::Open0() { OpenIndex(0); }
+void UE3DSDemoMapPanel::Open1() { OpenIndex(1); }
+void UE3DSDemoMapPanel::Open2() { OpenIndex(2); }
+void UE3DSDemoMapPanel::Open3() { OpenIndex(3); }
+void UE3DSDemoMapPanel::Open4() { OpenIndex(4); }
+void UE3DSDemoMapPanel::Open5() { OpenIndex(5); }
+void UE3DSDemoMapPanel::Open6() { OpenIndex(6); }
+void UE3DSDemoMapPanel::Open7() { OpenIndex(7); }
+void UE3DSDemoMapPanel::Open8() { OpenIndex(8); }
+void UE3DSDemoMapPanel::Open9() { OpenIndex(9); }
+void UE3DSDemoMapPanel::Open10() { OpenIndex(10); }
+void UE3DSDemoMapPanel::Open11() { OpenIndex(11); }
+
+void UE3DSDemoMapPanelSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	bEnabled = !IsRunningDedicatedServer() && !FParse::Param(FCommandLine::Get(), TEXT("E3DSNoMapPanel"));
+	if (bEnabled)
+	{
+		PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UE3DSDemoMapPanelSubsystem::OnPostLoadMap);
+	}
+	UE_LOG(LogE3DSDemoMapPanel, Log, TEXT("[E3DS-ONE-DEMO-MERGE] map panel %s (%d maps)"), bEnabled ? TEXT("on") : TEXT("off"), UE3DSDemoMapPanel::GetMaps().Num());
+}
+
+void UE3DSDemoMapPanelSubsystem::Deinitialize()
+{
+	FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(PostLoadMapHandle);
+	Super::Deinitialize();
+}
+
+void UE3DSDemoMapPanelSubsystem::OnPostLoadMap(UWorld* World)
+{
+	if (World && bEnabled)
+	{
+		PanelTries = 0;
+		World->GetTimerManager().SetTimer(PanelTimer, FTimerDelegate::CreateUObject(this, &UE3DSDemoMapPanelSubsystem::ShowPanel), 1.0f, false);
+	}
+}
+
+void UE3DSDemoMapPanelSubsystem::ShowPanel()
+{
+	UGameInstance* GI = GetGameInstance();
+	APlayerController* PC = GI ? GI->GetFirstLocalPlayerController() : nullptr;
+	UWorld* World = GetWorld();
+	if (!PC)
+	{
+		if (++PanelTries < 30 && World)
+		{
+			World->GetTimerManager().SetTimer(PanelTimer, FTimerDelegate::CreateUObject(this, &UE3DSDemoMapPanelSubsystem::ShowPanel), 0.5f, false);
+		}
+		else
+		{
+			UE_LOG(LogE3DSDemoMapPanel, Warning, TEXT("[E3DS-ONE-DEMO-MERGE] no local player controller after %d tries - map panel not shown"), PanelTries);
+		}
+		return;
+	}
+	UE3DSDemoMapPanel* Panel = CreateWidget<UE3DSDemoMapPanel>(PC, UE3DSDemoMapPanel::StaticClass());
+	if (!Panel)
+	{
+		UE_LOG(LogE3DSDemoMapPanel, Error, TEXT("[E3DS-ONE-DEMO-MERGE] could not create the map panel"));
+		return;
+	}
+	Panel->AddToViewport(1000);
+	const FString MapName = World ? World->GetOutermost()->GetName() : FString();
+	UE_LOG(LogE3DSDemoMapPanel, Log, TEXT("[E3DS-ONE-DEMO-MERGE] map panel shown on %s"), *MapName);
+	for (const FE3DSDemoMapEntry& E : UE3DSDemoMapPanel::GetMaps())
+	{
+		if (E.bNeedsCursor && MapName == E.MapPath && E.MapPath.StartsWith(TEXT("/Game/")))
+		{
+			// third-person maps: keep the cursor so the panel can be clicked; the camera turns while a mouse button is held
+			PC->SetShowMouseCursor(true);
+			FInputModeGameAndUI Mode;
+			Mode.SetHideCursorDuringCapture(false);
+			Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+			PC->SetInputMode(Mode);
+		}
+	}
+}

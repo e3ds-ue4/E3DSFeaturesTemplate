@@ -1,0 +1,1 @@
+plugin: e3ds-ue4/E3DSFeaturesPlugin_Dev branch ue59 rev 65b8770
